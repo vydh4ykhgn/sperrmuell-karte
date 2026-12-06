@@ -1612,6 +1612,8 @@ function focusStop(j) {
 }
 function clearMapLayers() {
   focusStop(null);
+  if (areaLayer) areaLayer.clearLayers();  // sonst bleibt das Gebiet des vorigen Tages stehen
+  document.getElementById('routingStatus').style.display = 'none';
   currentLayers.forEach(l => map.removeLayer(l));
   currentLayers = [];
   if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
@@ -1694,12 +1696,13 @@ async function osrmFetch(path, timeoutMs) {
 
 // Abstandstabelle in Blöcken: Server erlauben höchstens `cells` Zellen je Anfrage
 // (Quellen × Ziele), also bei 170 Punkten z. B. 58 Quellen je Anfrage.
-async function osrmTable(points) {
+async function osrmTable(points, run) {
   const coords = points.map(p => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
   const n = points.length;
   const block = Math.max(1, Math.floor(router().cells / n));
   const matrix = [];
   for (let from = 0; from < n; from += block) {
+    if (run !== undefined && run !== runId) throw new Error('abgebrochen (anderer Termin gewählt)');
     const src = [];
     for (let i = from; i < Math.min(n, from + block); i++) src.push(i);
     const q = n <= block ? '' : `&sources=${src.join(';')}`;
@@ -1861,7 +1864,7 @@ async function computeAndRenderRoute(streets, date, run, rateLimited) {
   let distFn = haversineDist;
   let usedOSRM = false;
   try {
-    const matrix = await osrmTable(points);
+    const matrix = await osrmTable(points, run);
     distFn = (a, b) => {
       const m = matrix[a.idx]?.[b.idx];
       return m == null ? haversineDist(a, b) * 1.4 : m / 1000;
