@@ -2,11 +2,17 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Sperrmüll MS">
-<title>Sperrmüll Münster – Abfuhrkarte 2026</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<title>Sperrmüll Münster – Abfuhrkarte</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -32,9 +38,14 @@
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
-  /* Attraktivität der Straßenbänder (wenig / mittel / lohnend / ohne Wert): gleicher Orangeton,
-     Helligkeit und Breite unterscheiden sich. Hell: wenig = hell, lohnend = dunkel; dunkel umgekehrt. */
-  --a0: #64748b; --a1: #fdba74; --a2: #f97316; --a3: #9a3412;
+  /* Attraktivität der Straßenbänder (wenig / mittel / lohnend / ohne Wert): in beiden Modi gleiche Reihenfolge der
+     Auffälligkeit: lohnend = sattestes Orange und breitestes Band, mittel = mittleres, wenig = blass und schmal. */
+  --a0: #64748b; --a1: #f6ae6b; --a2: #f08a2a; --a3: #d9480f;
+  --bar-off: rgba(100, 116, 139, .3);
+  /* Tagesroute, Navigationslinie (Violett, nicht in der Orangeskala) und Hinweistext der Navigation */
+  --route: #0369a1; --route-w: 3; --route-op: .6;
+  --nav-line: #7c3aed; --nav-halo: #ffffff; --nav-text: #6d28d9;
+  --ok-strong: #047857;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -47,7 +58,10 @@
     --text-primary: #f1f5f9;
     --text-secondary: #cbd5e1;
     --text-tertiary: #94a3b8;
-    --a0: #94a3b8; --a1: #b9763a; --a2: #f08a3a; --a3: #ffc48a;
+    --a0: #94a3b8; --a1: #9a7350; --a2: #c46a2c; --a3: #ff8a1f;
+    --bar-off: rgba(148, 163, 184, .35);
+    --route: #38bdf8; --route-w: 4; --route-op: .95;
+    --nav-line: #8b5cf6; --nav-halo: #ffffff; --nav-text: #c4b5fd;
   }
 }
 
@@ -70,7 +84,7 @@ html, body {
 .header {
   background: var(--bg-primary);
   border-bottom: 1px solid var(--border);
-  padding: 16px 20px;
+  padding: calc(16px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 16px calc(20px + env(safe-area-inset-left));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -107,23 +121,6 @@ html, body {
   font-size: 12px;
   color: var(--text-secondary);
   font-weight: 500;
-}
-
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.year-badge {
-  background: var(--accent-primary);
-  color: white;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 6px 12px;
-  border-radius: var(--radius-md);
-  min-width: 50px;
-  text-align: center;
 }
 
 /* MAIN CONTENT */
@@ -179,6 +176,7 @@ html, body {
 }
 
 .btn {
+  min-height: 44px;
   padding: 10px 14px;
   border: none;
   border-radius: var(--radius-md);
@@ -298,7 +296,7 @@ html, body {
 }
 
 .date-item.active .date-dot { background: white; }
-.date-item.active .tour-tag, .date-item.active .prog { color: #fff; }
+.date-item.active .tour-tag, .date-item.active .prog { color: #fff; opacity: 1; }
 
 .date-info {
   flex: 1;
@@ -367,7 +365,7 @@ html, body {
   border-radius: 50%;
   background: var(--accent-primary);
   color: white;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   display: flex;
   align-items: center;
@@ -381,7 +379,7 @@ html, body {
 }
 
 .route-plz {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-secondary);
   margin-top: 2px;
 }
@@ -492,7 +490,7 @@ html, body {
 
 /* LEAFLET OVERRIDES */
 .leaflet-container { background: #e5e7eb !important; }
-.leaflet-control-attribution { font-size: 10px !important; }
+.leaflet-control-attribution { font-size: 12px !important; }
 .leaflet-popup-content-wrapper {
   background: var(--bg-primary) !important;
   color: var(--text-primary) !important;
@@ -503,9 +501,11 @@ html, body {
 }
 
 .leaflet-popup-tip { background: var(--bg-primary) !important; }
+/* Zoom-Knöpfe und Popup-Schließen mit Fingerfläche */
+.leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
 
 .popup-content {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
 }
 
@@ -528,7 +528,7 @@ html, body {
   color: white;
   border-radius: 4px;
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -557,25 +557,27 @@ button.route-item { border: none; }
   width: 24px; height: 24px; border-radius: 50%;
   background: var(--accent-primary); color: #fff;
   border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4);
-  font: 600 11px/20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: center;
+  font: 600 12px/20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: center;
 }
-.stop-marker.depot { background: var(--accent-success); }
-.stop-marker.next { background: #ea580c; transform: scale(1.25); }
+.stop-marker.depot { background: var(--ok-strong); width: 28px; height: 28px; font-size: 13px; line-height: 24px; }
+.stop-marker.next { background: var(--nav-line); transform: scale(1.25); }
 .stop-marker.done { opacity: .45; }
 
 /* Tour, Sperrmond, Prognose in Terminleiste und Kartenkasten */
 .tour-tag { font-weight: 600; color: var(--accent-primary); }
-@media (prefers-color-scheme: dark) { .tour-tag { color: #7dd3fc; } .date-item.active .tour-tag { color: #fff; } }
+@media (prefers-color-scheme: dark) { .popup-street, .map-date { color: #7dd3fc; } .tour-tag { color: #7dd3fc; } .date-item.active .tour-tag { color: #fff; } }
 .moon {
   display: inline-block; width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px;
   background: #fde68a; box-shadow: 0 0 0 2px rgba(253, 230, 138, .35); margin-right: 4px;
 }
-.prog { font-size: 10px; font-weight: 600; color: var(--text-secondary); text-transform: none; }
+.prog { font-size: 12px; font-weight: 600; color: var(--text-primary); opacity: .75; text-transform: none; }
+.date-total { color: var(--accent-primary); font-weight: 700; }
+@media (prefers-color-scheme: dark) { .date-total { color: #7dd3fc; } }
 
 /* Straßensuche: Lupe in der Kopfzeile der Termine, klappt ein Suchfeld auf */
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .search-btn, .search-close {
-  flex: none; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center;
+  flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
   font: inherit; font-size: 16px; line-height: 1; color: var(--text-secondary); background: var(--bg-tertiary);
   border: 1px solid var(--border); border-radius: var(--radius-sm); cursor: pointer;
 }
@@ -595,16 +597,16 @@ button.route-item { border: none; }
 .sr-item { background: var(--bg-tertiary); border-radius: var(--radius-md); padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
 .sr-name {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap; text-align: left; font: inherit; font-size: 14px;
-  font-weight: 600; color: var(--text-primary); background: none; border: none; cursor: pointer; padding: 4px 0; min-height: 32px;
+  font-weight: 600; color: var(--text-primary); background: none; border: none; cursor: pointer; padding: 4px 0; min-height: 44px;
 }
-.sr-name small { font-size: 11px; font-weight: 400; color: var(--text-secondary); }
+.sr-name small { font-size: 12px; font-weight: 400; color: var(--text-secondary); }
 .sr-sw { width: 14px; height: 14px; flex: none; border-radius: 3px; border: 1px solid var(--border-strong); }
 .sr-sw.s0 { background: none; border: 2px dashed var(--a0); }
 .sr-sw.s1 { background: var(--a1); } .sr-sw.s2 { background: var(--a2); } .sr-sw.s3 { background: var(--a3); }
 .sr-dates { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
 .sr-date {
   font: inherit; font-size: 13px; font-weight: 600; color: var(--text-primary); background: var(--bg-secondary);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 4px 8px; min-height: 32px; cursor: pointer;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 4px 12px; min-height: 44px; cursor: pointer;
 }
 .sr-date:hover, .sr-name:hover { border-color: var(--accent-primary); color: var(--accent-primary); }
 .sr-none, .sr-empty { font-size: 12px; color: var(--text-secondary); }
@@ -617,10 +619,10 @@ button.route-item { border: none; }
 }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row .btn { flex: 1 1 auto; }
-.check { display: flex; gap: 8px; align-items: center; font-size: 13px; min-height: 32px; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 14px; min-height: 44px; }
 .check input { width: 18px; height: 18px; }
 .seg { display: flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
-.seg label { flex: 1; text-align: center; font-size: 13px; padding: 8px; cursor: pointer; }
+.seg label { flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 14px; padding: 8px; min-height: 44px; cursor: pointer; }
 .seg input { position: absolute; opacity: 0; }
 .seg label:has(input:checked) { background: var(--accent-primary); color: #fff; font-weight: 600; }
 .seg label:has(input:focus-visible) { outline: 3px solid var(--accent-primary); outline-offset: -3px; }
@@ -634,15 +636,15 @@ button.route-item { border: none; }
 .nav-panel.hidden { display: none; }
 .nav-head { font-size: 12px; color: var(--text-secondary); }
 .nav-target { font-size: 18px; font-weight: 700; line-height: 1.2; }
-.nav-step { font-size: 15px; font-weight: 600; color: #ea580c; }
+.nav-step { font-size: 17px; font-weight: 600; color: var(--nav-text); }
 .nav-sub { font-size: 12px; color: var(--text-secondary); }
-.nav-panel .row .btn { min-height: 44px; padding: 8px 10px; font-size: 13px; }
+.nav-panel .row .btn { min-height: 44px; padding: 8px 10px; font-size: 15px; }
 .btn-ghost { background: var(--bg-tertiary); color: var(--text-primary); border: 1px solid var(--border); }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 /* Bewertung je Straße (Navigationskasten und Marker-Popup) */
 .rate-box { margin-top: 6px; }
-.rate-btn { min-height: 44px; padding: 8px 10px; font-size: 13px; }
-.rate-btn[data-v="1"].on { background: var(--accent-success); color: #fff; border-color: var(--accent-success); }
+.rate-btn { min-height: 44px; padding: 8px 10px; font-size: 14px; }
+.rate-btn[data-v="1"].on { background: var(--ok-strong); color: #fff; border-color: var(--ok-strong); }
 .rate-btn[data-v="-1"].on { background: var(--accent-danger); color: #fff; border-color: var(--accent-danger); }
 .me-dot { width: 18px; height: 18px; border-radius: 50%; background: #2563eb; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(37, 99, 235, .25); }
 
@@ -651,20 +653,20 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; justif
   width: 26px; height: 26px; border-radius: 6px;
   background: #c2410c; color: #fff;
   border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4);
-  font: 700 12px/22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: center;
+  font: 700 13px/22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: center;
 }
 .market-list { display: flex; flex-direction: column; gap: 6px; list-style: none; }
 button.market-item {
   font: inherit; color: inherit; text-align: left; width: 100%;
   display: flex; gap: 10px; align-items: flex-start;
-  padding: 8px 10px; border: none; border-radius: var(--radius-sm);
+  padding: 8px 10px; border: none; border-radius: var(--radius-sm); min-height: 44px;
   background: var(--bg-tertiary); cursor: pointer; font-size: 13px;
 }
 button.market-item:hover { background: var(--border); }
 .market-date { flex: 0 0 74px; font-weight: 600; color: #c2410c; }
 .market-date.today { color: var(--accent-success); }
-.market-sub { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
-.market-source { font-size: 11px; color: var(--text-secondary); }
+.market-sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.market-source { font-size: 12px; color: var(--text-secondary); }
 .overlay-market { margin-top: 4px; color: #c2410c; font-weight: 600; }
 @media (prefers-color-scheme: dark) {
   .market-date, .overlay-market { color: #fb923c; }
@@ -685,15 +687,25 @@ button.market-item:hover { background: var(--border); }
 
 /* Legende der Straßenbänder, Tagesbewertung */
 .field[hidden] { display: none; }
-.tier-sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; flex: none; }
-.tier-sw.s3 { background: var(--a3); } .tier-sw.s2 { background: var(--a2); } .tier-sw.s1 { background: var(--a1); }
-.date-item.active .tier-sw { box-shadow: 0 0 0 1.5px #fff; }
+/* Tagesbewertung als Signalstärke: 1/2/3 gefüllte Balken, Stufe zusätzlich über die Form lesbar */
+.tier-sw { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; vertical-align: -1px; margin-right: 6px; flex: none; }
+.tier-sw i { display: block; width: 4px; border-radius: 1px; background: var(--bar-off); }
+.tier-sw i:nth-child(1) { height: 5px; } .tier-sw i:nth-child(2) { height: 8px; } .tier-sw i:nth-child(3) { height: 12px; }
+.tier-sw.s1 i:nth-child(-n+1) { background: var(--a1); }
+.tier-sw.s2 i:nth-child(-n+2) { background: var(--a2); }
+.tier-sw.s3 i:nth-child(-n+3) { background: var(--a3); }
+.date-item.active .tier-sw i { background: rgba(255, 255, 255, .38); }
+.date-item.active .tier-sw.s1 i:nth-child(-n+1),
+.date-item.active .tier-sw.s2 i:nth-child(-n+2),
+.date-item.active .tier-sw.s3 i:nth-child(-n+3) { background: #fff; }
 .map-legend {
-  display: none; position: absolute; left: 10px; bottom: 26px; z-index: 900;
+  display: none; position: absolute; left: calc(10px + env(safe-area-inset-left)); bottom: 26px; z-index: 900;
   background: var(--bg-primary); border: 1px solid var(--border); border-radius: var(--radius-md);
   padding: 6px 10px; font-size: 12px; box-shadow: var(--shadow-md); color: var(--text-primary);
 }
 .map-legend.on { display: block; }
+body.popup-open .map-legend { display: none; }
+.leg-toggle { display: none; }
 .leg-title { font-weight: 600; margin-bottom: 3px; }
 .leg-row { display: flex; align-items: center; gap: 8px; min-height: 16px; }
 .leg-sw { width: 30px; flex: none; opacity: .8; border-radius: 3px; }
@@ -704,7 +716,22 @@ button.market-item:hover { background: var(--border); }
 .attr-head { display: flex; align-items: center; gap: 6px; font-weight: 600; margin: 4px 0; }
 .attr-sw { width: 22px; flex: none; border-radius: 3px; display: inline-block; }
 .attr-list { margin: 0 0 4px 16px; padding: 0; font-size: 12px; }
-.attr-note { font-size: 11px; color: var(--text-secondary); }
+.attr-note { font-size: 12px; color: var(--text-secondary); }
+.pop-when { margin-bottom: 4px; }
+.attr-why summary { cursor: pointer; font-size: 13px; color: var(--text-secondary); padding: 10px 0; display: list-item; list-style-position: inside; }
+.attr-why .attr-list { margin-top: 2px; }
+
+/* Einklappbare Bereiche (Start und Ziel, Datensatz) */
+details.card { display: block; }
+.fold-sum { list-style: none; cursor: pointer; min-height: 44px; display: flex; flex-direction: column; justify-content: center; gap: 2px; position: relative; padding-right: 28px; }
+.fold-sum::-webkit-details-marker { display: none; }
+.fold-sum::after { content: '▾'; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); font-size: 16px; }
+details[open] > .fold-sum::after { content: '▴'; }
+.fold-sub { font-size: 12px; color: var(--text-secondary); line-height: 1.4; }
+details[open] > .fold-sum .fold-sub { display: none; }
+.fold-body { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.card-tools { display: flex; align-items: center; gap: 8px; }
+.nav-peek { display: none; }
 
 /* RESPONSIVE */
 @media (max-width: 1024px) {
@@ -719,10 +746,9 @@ button.market-item:hover { background: var(--border); }
   .content { position: relative; display: block; }
   .map-container { position: absolute; inset: 0; }
 
-  .header { padding: 8px 12px; flex-wrap: nowrap; }
+  .header { padding: calc(8px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 8px calc(12px + env(safe-area-inset-left)); flex-wrap: nowrap; }
   .logo-icon { font-size: 22px; }
   .logo-subtitle { display: none; }
-  .year-badge { padding: 4px 8px; }
 
   .sidebar {
     position: absolute;
@@ -730,7 +756,7 @@ button.market-item:hover { background: var(--border); }
     width: 100%;
     z-index: 1100;
     max-height: var(--sheet-peek, 200px);
-    padding: 0 12px 12px;
+    padding: 0 12px calc(12px + env(safe-area-inset-bottom));
     gap: 10px;
     border-right: none;
     border-top: 1px solid var(--border);
@@ -745,7 +771,7 @@ button.market-item:hover { background: var(--border); }
     display: flex; justify-content: center; align-items: center;
     position: sticky; top: 0; z-index: 1;
     width: calc(100% + 24px); margin: 0 -12px;
-    min-height: 32px; border: none; cursor: pointer;
+    min-height: 44px; border: none; cursor: pointer;
     background: var(--bg-primary);
   }
   .sheet-handle::before {
@@ -759,7 +785,9 @@ button.market-item:hover { background: var(--border); }
     overflow-x: auto;
     max-height: none;
     padding-bottom: 4px;
+    scrollbar-width: none;
   }
+  .dates-container::-webkit-scrollbar { display: none; }
   .dates-container .date-item { width: auto; flex: 0 0 auto; padding: 8px 12px; }
   .date-dot { display: none; }
 
@@ -767,11 +795,52 @@ button.market-item:hover { background: var(--border); }
   .route-panel { max-height: none; overflow: visible; }
   .route-item { min-height: 44px; align-items: center; }
 
-  .map-overlay { top: 8px; right: 8px; padding: 8px 12px; }
+  .map-overlay { top: 8px; right: calc(8px + env(safe-area-inset-right)); padding: 8px 12px; }
   .map-date { font-size: 16px; }
   /* Legende über dem eingeklappten Blatt; aufgezogen verdeckt das Blatt die Karte ohnehin */
-  .map-legend { left: 8px; bottom: calc(var(--sheet-peek-px, 200px) + 8px); }
+  .map-legend { left: calc(8px + env(safe-area-inset-left)); bottom: calc(var(--sheet-peek-px, 200px) + 8px); padding: 2px 8px; }
   .sidebar.expanded ~ .map-container .map-legend { display: none; }
+  /* Legende einklappbar */
+  .leg-toggle {
+    display: flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 2px;
+    font: inherit; font-weight: 600; color: inherit; background: none; border: none; cursor: pointer;
+  }
+  .leg-toggle::after { content: '▴'; font-size: 11px; }
+  .map-legend.collapsed .leg-toggle::after { content: '▾'; }
+  .map-legend.collapsed #legBody { display: none; }
+  .leg-title { display: none; }
+  #legBody { padding-bottom: 6px; }
+
+  /* Navigation in der Daumenzone: Kasten unten, Hauptknopf ganz unten; Blatt, Kopf und Legende weg */
+  body.navigating .header,
+  body.navigating .sidebar,
+  body.navigating .map-legend { display: none; }
+  body.navigating .leaflet-bottom { bottom: calc(var(--nav-h, 0px) + 12px + env(safe-area-inset-bottom)); }
+  .nav-panel {
+    top: auto; max-width: none;
+    left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right));
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; padding: 8px 12px 10px;
+    grid-template-areas: "head ext" "target target" "step step" "sub sub" "up down" "prev stop" "next next";
+  }
+  .nav-head { grid-area: head; align-self: center; font-size: 13px; }
+  #navExt { grid-area: ext; justify-self: end; min-height: 44px; padding: 0 12px; font-size: 14px; margin-bottom: -4px; }
+  .nav-target { grid-area: target; font-size: 17px; }
+  .nav-step { grid-area: step; font-size: 16px; line-height: 1.25; }
+  .nav-sub { grid-area: sub; }
+  .nav-panel .row { display: contents; }
+  #navRate .rate-btn[data-v="1"] { grid-area: up; }
+  #navRate .rate-btn[data-v="-1"] { grid-area: down; }
+  #navPrev { grid-area: prev; }
+  #navStop { grid-area: stop; }
+  #navNext { grid-area: next; min-height: 56px; font-size: 17px; font-weight: 600; }
+
+  /* „Navigation starten“ auch im eingeklappten Blatt */
+  .nav-peek:not([hidden]) { display: inline-flex; padding: 0 14px; white-space: nowrap; }
+  .card-head .card-title { min-width: 0; }
+  /* Popup-Schließen mit Fingerfläche */
+  .leaflet-popup-close-button { width: 44px !important; height: 44px !important; font: 24px/44px Tahoma, Verdana, sans-serif !important; }
+  .leaflet-popup-content { margin: 13px 36px 13px 16px; }
 }
 </style>
 </head>
@@ -785,9 +854,6 @@ button.market-item:hover { background: var(--border); }
         <div class="logo-title">Sperrmüll Münster</div>
         <div class="logo-subtitle">Abfuhrtermine & Routenplanung</div>
       </div>
-    </div>
-    <div class="header-right">
-      <div class="year-badge" id="yearBadge">2026</div>
     </div>
   </header>
 
@@ -803,11 +869,14 @@ button.market-item:hover { background: var(--border); }
       <!-- Dates Section -->
       <section class="card" id="datesCard" aria-labelledby="datesTitle">
         <div class="card-head">
-          <h2 class="card-title" id="datesTitle">📅 Termine <span id="dateCount" style="color: var(--accent-primary); font-weight: 700;"></span></h2>
-          <button type="button" class="search-btn" id="streetSearchBtn" aria-label="Straße suchen"
-                  aria-expanded="false" aria-controls="streetSearch" title="Straße suchen">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
-          </button>
+          <h2 class="card-title" id="datesTitle">📅 Termine <span id="dateCount" class="date-total"></span></h2>
+          <div class="card-tools">
+            <button type="button" class="btn btn-primary nav-peek" id="navBtnPeek" hidden>Navigation starten</button>
+            <button type="button" class="search-btn" id="streetSearchBtn" aria-label="Straße suchen"
+                    aria-expanded="false" aria-controls="streetSearch" title="Straße suchen">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>
+            </button>
+          </div>
         </div>
         <div class="street-search" id="streetSearch" hidden>
           <div class="search-row">
@@ -823,8 +892,9 @@ button.market-item:hover { background: var(--border); }
       </section>
 
       <!-- Start und Ziel -->
-      <section class="card" id="planCard" aria-labelledby="planTitle">
-        <h2 class="card-title" id="planTitle">📍 Start und Ziel</h2>
+      <details class="card" id="planCard">
+        <summary class="fold-sum"><span class="card-title">📍 Start und Ziel</span><span class="fold-sub" id="planSub"></span></summary>
+        <div class="fold-body">
         <label class="field">Start (Adresse oder Straße)
           <input id="startInput" type="text" placeholder="AWM-Depot" autocomplete="off" enterkeyhint="go">
         </label>
@@ -839,11 +909,13 @@ button.market-item:hover { background: var(--border); }
         </div>
         <button type="button" class="btn btn-primary" id="planBtn">Route berechnen</button>
         <div class="cache-info" id="planInfo"></div>
-      </section>
+        </div>
+      </details>
 
       <!-- Data Section -->
-      <section class="card" id="dataCard" aria-labelledby="dataTitle">
-        <h2 class="card-title" id="dataTitle">📥 Datensatz</h2>
+      <details class="card" id="dataCard">
+        <summary class="fold-sum"><span class="card-title">📥 Datensatz und Quellen</span><span class="fold-sub">Quellen, Bewertungen exportieren</span></summary>
+        <div class="fold-body">
         <button class="btn btn-primary" id="loadBtn" onclick="loadDataAuto()">
           <span aria-hidden="true">⬇</span> Daten laden
         </button>
@@ -856,7 +928,8 @@ button.market-item:hover { background: var(--border); }
         <button type="button" class="btn btn-secondary" id="rateExport">Bewertungen exportieren</button>
         <div class="cache-info" id="rateInfo"></div>
         <div class="cache-info" id="attrSource"></div>
-      </section>
+        </div>
+      </details>
 
       <!-- Progress Section -->
       <div class="card progress-section" id="geoProgress">
@@ -903,11 +976,14 @@ button.market-item:hover { background: var(--border); }
 
       <!-- Legende der Straßenbänder -->
       <div class="map-legend" id="mapLegend" role="group" aria-label="Legende Straßenbänder">
-        <div class="leg-title">Attraktivität</div>
-        <div class="leg-row"><span class="leg-sw s3"></span>lohnend</div>
-        <div class="leg-row"><span class="leg-sw s2"></span>mittel</div>
-        <div class="leg-row"><span class="leg-sw s1"></span>wenig</div>
-        <div class="leg-row"><span class="leg-sw s0"></span>ohne Wert</div>
+        <button type="button" class="leg-toggle" id="legToggle" aria-expanded="true" aria-controls="legBody">Legende</button>
+        <div id="legBody">
+          <div class="leg-title">Attraktivität</div>
+          <div class="leg-row"><span class="leg-sw s3"></span>lohnend</div>
+          <div class="leg-row"><span class="leg-sw s2"></span>mittel</div>
+          <div class="leg-row"><span class="leg-sw s1"></span>wenig</div>
+          <div class="leg-row"><span class="leg-sw s0"></span>ohne Wert</div>
+        </div>
       </div>
 
       <!-- Navigation -->
@@ -1004,7 +1080,7 @@ async function persistCache() {
   await StorageManager.saveData('geocode_cache', geocodeCache);
   await StorageManager.saveData('awm_data', {
     sperrgutByDate,
-    year: document.getElementById('yearBadge').textContent,
+    year: dataYear,
   });
   if (StorageManager.isStorageAvailable()) {
     localStorage.setItem('cache_ts', Date.now().toString());
@@ -1051,7 +1127,7 @@ const MUENSTER_BOUNDS = [[51.82, 7.47], [52.07, 7.84]];
 const MARKETS_CSV = 'daten/flohmaerkte.csv';
 
 // ─── STATE ───────────────────────────────────────────────────────────────
-let map, sperrgutByDate = {}, geocodeCache = {}, prognoseByDate = {};
+let map, sperrgutByDate = {}, geocodeCache = {}, prognoseByDate = {}, dataYear = '';
 let currentLayers = [], routeLine = null, currentDate = null, stopMarkers = [];
 let resumeNav = null;  // gespeicherte Tour, die beim Start fortgesetzt werden soll (siehe loadNavState)
 let areaLayer = null, currentRoute = null;
@@ -1124,15 +1200,16 @@ document.getElementById('sheetHandle').addEventListener('click', () => {
 });
 // Eingeklappte Höhe = Griff + Status + Terminreihe, damit nichts abgeschnitten wird.
 function updateSheetPeek() {
-  if (!isMobile()) return;
+  if (!isMobile() || document.body.classList.contains('navigating')) return;
   const sb = document.getElementById('sidebar');
+  if (!sb.classList.contains('expanded')) sb.scrollTop = 0;
   const bottom = Math.max(
     document.getElementById('datesCard').getBoundingClientRect().bottom,
     document.getElementById('statusBar').getBoundingClientRect().bottom,
   );
-  const peek = Math.ceil(bottom - sb.getBoundingClientRect().top + sb.scrollTop + 12);
-  sb.style.setProperty('--sheet-peek', `${Math.min(peek, 260)}px`);
-  document.documentElement.style.setProperty('--sheet-peek-px', `${Math.min(peek, 260)}px`);
+  const peek = Math.ceil(bottom - sb.getBoundingClientRect().top + sb.scrollTop + (parseFloat(getComputedStyle(sb).paddingBottom) || 12));
+  sb.style.setProperty('--sheet-peek', `${Math.min(peek, 330)}px`);
+  document.documentElement.style.setProperty('--sheet-peek-px', `${Math.min(peek, 330)}px`);
 }
 new ResizeObserver(updateSheetPeek).observe(document.getElementById('statusBar'));
 new ResizeObserver(updateSheetPeek).observe(document.getElementById('datesCard'));
@@ -1235,6 +1312,37 @@ function updateOverlayMarket(date) {
 }
 
 initMap();
+// Popups: Legende ausblenden, solange eines offen ist; am Handy das Popup aus dem Bereich unter Blatt/Navigationskasten schieben.
+map.on('popupopen', e => {
+  document.body.classList.add('popup-open');
+  if (isMobile()) setTimeout(() => keepPopupClear(e.popup), 350);
+});
+map.on('popupclose', () => document.body.classList.remove('popup-open'));
+function keepPopupClear(p) {
+  const el = p.getElement();
+  if (!el || !map.hasLayer(p)) return;
+  const r = el.getBoundingClientRect(), m = map.getContainer().getBoundingClientRect();
+  let bottom = m.bottom, top = m.top;
+  const sb = document.getElementById('sidebar'), np = document.getElementById('navPanel'), ov = document.getElementById('mapOverlay');
+  if (sb.offsetParent) bottom = Math.min(bottom, m.bottom - sheetPx());
+  if (!np.classList.contains('hidden')) bottom = Math.min(bottom, np.getBoundingClientRect().top);
+  if (!ov.classList.contains('hidden')) top = Math.max(top, ov.getBoundingClientRect().bottom);
+  bottom -= 28; top += 8;  // Spitze des Popups und etwas Luft
+  if (r.bottom > bottom) map.panBy([0, r.bottom - bottom]);
+  else if (r.top < top) map.panBy([0, r.top - top]);
+}
+// Rand für fitBounds: am Handy Kasten oben (Kartenkasten) und Blatt bzw. Navigationskasten unten frei lassen.
+function mapPad(base = 40) {
+  if (!isMobile()) return { tl: [base, base], br: [base, base] };
+  const h = id => document.getElementById(id).offsetHeight;  // 0, wenn ausgeblendet
+  return { tl: [24, 16 + h('mapOverlay')], br: [24, 16 + sheetPx() + h('navPanel')] };
+}
+// Höhe des Blatts am Handy, wie sie nach dem Ein-/Ausklappen sein wird (nicht mitten in der Animation gemessen).
+function sheetPx() {
+  const sb = document.getElementById('sidebar');
+  if (!isMobile() || !sb.offsetParent) return 0;
+  return sb.classList.contains('expanded') ? sb.offsetHeight : (parseFloat(sb.style.getPropertyValue('--sheet-peek')) || sb.offsetHeight);
+}
 // Erst die Märkte, dann die Tagesleiste (sie enthält auch reine Markttage).
 renderMarkets().then(restoreFromCache);
 
@@ -1258,7 +1366,7 @@ async function restoreFromCache() {
     }
     document.getElementById('loadBtn').style.display = 'none';
     document.getElementById('cacheInfo').textContent = `Eingebaut: ${EMBEDDED.source}`;
-    document.getElementById('yearBadge').textContent = EMBEDDED.year;
+    dataYear = EMBEDDED.year;
     document.getElementById('welcomeState').classList.add('hidden');
     renderDateList();
     return;
@@ -1268,7 +1376,7 @@ async function restoreFromCache() {
     sperrgutByDate = cached.sperrgutByDate;
     document.getElementById('cacheInfo').textContent = `✓ Cache: ${cacheDate}`;
     setStatus(`✓ Aus Cache geladen (${cacheDate})`, 'success');
-    document.getElementById('yearBadge').textContent = cached.year || '2026';
+    dataYear = cached.year || '2026';
     document.getElementById('welcomeState').classList.add('hidden');
     renderDateList();
   }
@@ -1291,7 +1399,7 @@ async function loadDataAuto() {
 
       setLoading('Entpacke ZIP…');
       await processZipBuffer(buf);
-      document.getElementById('yearBadge').textContent = url.includes('2025') ? '2025' : '2026';
+      dataYear = url.includes('2025') ? '2025' : '2026';
 
       await persistCache();
       document.getElementById('cacheInfo').textContent = '✓ Cache: Gerade geladen';
@@ -1503,7 +1611,11 @@ async function selectDate(date) {
     const on = el.dataset.date === date;
     el.classList.toggle('active', on);
     el.setAttribute('aria-pressed', on ? 'true' : 'false');
-    if (on) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (on) {  // nur die Terminleiste verschieben (scrollIntoView würde auch das Blatt mitscrollen)
+      const c = document.getElementById('datesList'), a = el.getBoundingClientRect(), b = c.getBoundingClientRect();
+      if (a.left < b.left || a.right > b.right) c.scrollLeft += a.left - b.left - 12;
+      if (a.top < b.top || a.bottom > b.bottom) c.scrollTop += a.top - b.top - 4;
+    }
   });
 
   const overlay = document.getElementById('mapOverlay');
@@ -1527,8 +1639,7 @@ async function selectDate(date) {
     document.getElementById('overlayCount').textContent = 'Kein Sperrmüll';
     document.getElementById('overlayRoute').textContent = '';
     const pts = marketRows.filter(r => r.datum === date).map(r => [r.lat, r.lon]);
-    if (pts.length) map.fitBounds(pts, { maxZoom: 14, paddingTopLeft: [40, 40],
-      paddingBottomRight: [40, 40 + (isMobile() ? document.getElementById('sidebar').offsetHeight : 0)] });
+    if (pts.length) { const pad = mapPad(); map.fitBounds(pts, { maxZoom: 14, paddingTopLeft: pad.tl, paddingBottomRight: pad.br }); }
     setStatus(`${formatDateDisplay(date)}: kein Sperrmüll, ${pts.length} ${pts.length > 1 ? 'Flohmärkte' : 'Flohmarkt'}.`, 'info');
     return;
   }
@@ -1558,7 +1669,7 @@ const linesReady = fetch(LINES_URL, { cache: 'no-cache' })
 // die Tagesbewertung (Median je Tour) ordnet die Touren. Fehlt die Datei, bleibt alles wie vorher.
 const ATTR_URL = EMBEDDED ? 'attraktivitaet.json' : 'daten/attraktivitaet.json';
 const ATTR_LABEL = { 3: 'lohnend', 2: 'mittel', 1: 'wenig', 0: 'ohne Wert' };
-const ATTR_BAND = { 0: 0.5, 1: 0.5, 2: 0.8, 3: 1.15 };         // Breite relativ zu bandWeight()
+const ATTR_BAND = { 0: 0.5, 1: 0.45, 2: 0.8, 3: 1.2 };         // Breite relativ zu bandWeight()
 let attr = null, areaItems = [], areaStreets = null;
 try { localStorage.removeItem('attr_filter'); } catch (e) {}  // alter Routenfilter, entfernt
 const attrReady = fetch(ATTR_URL, { cache: 'no-cache' })
@@ -1608,6 +1719,7 @@ function setTierBadge(box, date, withWord) {
   if (!tag || !ti) return;
   const word = ATTR_LABEL[ti.stufe], tip = `Tag ${word} (Median ${numDe(ti.median, ti.median % 1 ? 1 : 0)})`;
   const sw = document.createElement('span');
+  sw.innerHTML = '<i></i><i></i><i></i>';
   sw.className = `tier-sw s${ti.stufe}`; sw.title = tip; sw.setAttribute('role', 'img'); sw.setAttribute('aria-label', tip);
   tag.before(sw);
   if (withWord) {
@@ -1644,8 +1756,15 @@ function initAttrUi() {
 
 function attrPopupHtml(s, key) {
   const v = attr.werte[key], st = attrStufe(key), col = attrColors();
+  // Tour und nächster Termin wie in der Straßensuche (aus den geladenen Terminen, keine Netzabfrage)
+  const e = (searchIndex ||= buildSearchIndex()).find(x => x.key === key);
+  const tours = e ? e.tours : (currentDate ? [tourOf(currentDate)] : []);
+  const next = e ? e.upcoming[0] : null;
+  const nextTxt = next ? `${parseDate(next) === todayStart() ? 'heute, ' : ''}${formatSearchDate(next)}${isPrognose(next) ? ' (Prognose)' : ''}` : '';
   let h = `<div class="popup-content"><div class="popup-street">${escapeHtml(s.name)}</div>`
-    + `<div class="popup-plz">${escapeHtml(s.plz)} ${escapeHtml(s.ort || '')}</div>`;
+    + `<div class="popup-plz">${escapeHtml(s.plz)} ${escapeHtml(s.ort || '')}</div>`
+    + `<div class="pop-when">${tours.length ? `<span class="tour-tag">${escapeHtml(tours.join(' / '))}</span>` : ''}`
+    + `${nextTxt ? `${tours.length ? ' · ' : ''}nächster Termin: <strong>${escapeHtml(nextTxt)}</strong>` : ''}</div>`;
   if (!st || v[0] == null) return h + '<div class="attr-note">Kein Wert für diese Straße</div></div>';
   const rank = (r, of) => r != null ? ` (Rang ${numDe(r)}${of ? ' von ' + of : ''})` : '';
   const li = [];
@@ -1656,9 +1775,10 @@ function attrPopupHtml(s, key) {
   const g = attr.gewichte;
   const gw = g ? `Gewichtung: Bodenrichtwert ${numDe(g.wohlstand * 100)} %, Einwohnerdichte ${numDe(g.dichte * 100)} %, Wechsel ${numDe(g.wechsel * 100)} %` : '';
   return h + `<div class="attr-head"><span class="attr-sw" style="height:${Math.round(4 * ATTR_BAND[st] * 3)}px;background:${col[st]}"></span>`
-    + `Wert ${numDe(v[0])} von 100 · ${ATTR_LABEL[st]} (Stufe ${st})</div>`
+    + `Attraktivität: ${ATTR_LABEL[st]}</div>`
+    + `<details class="attr-why"><summary>Warum? Wert ${numDe(v[0])} von 100 (Stufe ${st})</summary>`
     + (li.length ? `<ul class="attr-list">${li.map(x => `<li>${x}</li>`).join('')}</ul>` : '')
-    + (gw ? `<div class="attr-note">${gw}</div>` : '') + '</div>';
+    + (gw ? `<div class="attr-note">${gw}</div>` : '') + '</details></div>';
 }
 
 // Klick/Tipp auf ein Band: nächstes Band innerhalb einer Toleranz (Finger!) suchen.
@@ -1741,6 +1861,7 @@ async function drawArea(streets, run) {
 function clearRouteList() {
   document.getElementById('routeList').innerHTML = '';
   document.getElementById('routeCard').style.display = 'none';
+  document.getElementById('navBtnPeek').hidden = true;
 }
 
 // ─── STREETS ──────────────────────────────────────────────────────────────────
@@ -1894,7 +2015,7 @@ function renderStreetsOnMap(route) {
     ? [[route[0], 'S']] : [[route[0], 'S'], [route.at(-1), 'Z']];
   for (const [p, letter] of ends) {
     currentLayers.push(L.marker([p.lat, p.lon], {
-      icon: L.divIcon({ className: '', html: `<div class="stop-marker depot">${letter}</div>`, iconSize: [24, 24] }),
+      icon: L.divIcon({ className: '', html: `<div class="stop-marker depot">${letter}</div>`, iconSize: [28, 28] }),
       title: p.name,
     }).addTo(map).bindPopup(`<div class="popup-street">${letter === 'S' ? 'Start' : 'Ziel'}: ${escapeHtml(p.name)}</div>`));
   }
@@ -1919,12 +2040,22 @@ function renderStreetsOnMap(route) {
 
   });
 
-  if (valid.length > 0) {
-    const bounds = L.latLngBounds(valid.map(s => [s.lat, s.lon]));
-    // Auf dem Handy liegt das Blatt unten über der Karte: diesen Bereich frei lassen.
-    const sheet = isMobile() ? document.getElementById('sidebar').offsetHeight : 0;
-    map.fitBounds(bounds, { paddingTopLeft: [40, 40], paddingBottomRight: [40, 40 + sheet] });
+  fitDay(route);
+}
+
+// Kartenausschnitt für den Tag: Start/Ziel, Stopps, Straßenbänder und Routenlinie, mit Rand für Kartenkasten oben
+// und Blatt unten (Handy). Ohne Animation, damit ein zweiter Aufruf (nach dem Streckenverlauf) nicht verworfen wird.
+function fitDay(route) {
+  const b = L.latLngBounds([]);
+  route.forEach(p => b.extend([p.lat, p.lon]));
+  if (routeLine) b.extend(routeLine.getBounds());
+  for (const it of areaItems) {
+    if (it.lines) it.lines.forEach(seg => seg.forEach(c => b.extend(c)));
+    else b.extend([it.s.lat, it.s.lon]);
   }
+  if (!b.isValid()) return;
+  const pad = mapPad();
+  map.fitBounds(b, { paddingTopLeft: pad.tl, paddingBottomRight: pad.br, animate: false });
 }
 
 // ─── DISTANZFUNKTIONEN ────────────────────────────────────────────────────────
@@ -2124,6 +2255,7 @@ function initPlanCard() {
   document.querySelector(`input[name="mode"][value="${plan.mode}"]`).checked = true;
   const describe = () => {
     info.textContent = `Start: ${startPoint().name} · Ziel: ${plan.roundTrip ? 'zurück zum Start' : endPoint().name} · ${router().label}`;
+    document.getElementById('planSub').textContent = info.textContent;
   };
   describe();
   rt.addEventListener('change', () => { document.getElementById('endField').hidden = rt.checked; });
@@ -2246,11 +2378,12 @@ async function computeAndRenderRoute(streets, date, run, rateLimited, resume) {
 
   if (geometry) {
     const latlngs = geometry.coordinates.map(([lon, lat]) => [lat, lon]);
-    routeLine = L.polyline(latlngs, { color: '#0369a1', weight: 3, opacity: 0.55, lineJoin: 'round' }).addTo(map);
+    routeLine = L.polyline(latlngs, { ...routeStyle(), lineJoin: 'round' }).addTo(map);
   } else {
-    routeLine = L.polyline(route.map(s => [s.lat, s.lon]), { color: '#0369a1', weight: 3, opacity: 0.7, dashArray: '5, 8' }).addTo(map);
+    routeLine = L.polyline(route.map(s => [s.lat, s.lon]), { ...routeStyle(), dashArray: '5, 8' }).addTo(map);
   }
   currentLayers.push(routeLine);
+  fitDay(route);
 
   currentRoute = route;
   renderRouteList(route);
@@ -2273,6 +2406,19 @@ async function computeAndRenderRoute(streets, date, run, rateLimited, resume) {
     setStatus(nav.i < route.length - 1 ? `Tour fortgesetzt (Stopp ${nav.i} von ${route.length - 2})` : 'Tour fortgesetzt (Weg zum Ziel)', 'info');
   }
 }
+
+// Farben der Linien aus den CSS-Variablen (hell/dunkel): Tagesroute und Navigationslinie (Violett mit hellem Rand)
+function cssVar(name, d) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || d; }
+function routeStyle() {
+  return { color: cssVar('--route', '#0369a1'), weight: parseFloat(cssVar('--route-w', '3')) || 3, opacity: parseFloat(cssVar('--route-op', '.6')) || .6 };
+}
+function navStyles() {
+  return [{ color: cssVar('--nav-halo', '#fff'), weight: 11, opacity: .95 }, { color: cssVar('--nav-line', '#7c3aed'), weight: 6, opacity: 1 }];
+}
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  if (routeLine) routeLine.setStyle(routeStyle());
+  if (nav.legLine) { const st = navStyles(); let k = 0; nav.legLine.eachLayer(l => l.setStyle(st[k++])); }
+});
 
 function formatDuration(min) {
   const m = Math.round(min);
@@ -2313,6 +2459,7 @@ function renderRouteList(route) {
   list.innerHTML = '';
   header.textContent = `🛣️ Optimale Route (${route.length - 2} Stopps)`;
   card.style.display = 'flex';
+  document.getElementById('navBtnPeek').hidden = false;
 
   route.forEach((s, i) => {
     const isDepot = s.isEnd;
@@ -2324,7 +2471,7 @@ function renderRouteList(route) {
 
     let num;
     if (isDepot) {
-      num = `<div class="route-num" style="background: #10b981;">${i === 0 ? 'S' : 'Z'}</div>`;
+      num = `<div class="route-num" style="background: var(--ok-strong);">${i === 0 ? 'S' : 'Z'}</div>`;
     } else {
       num = `<div class="route-num">${i}</div>`;
     }
@@ -2568,6 +2715,8 @@ function startNav(resume) {
   document.getElementById('mapOverlay').classList.add('hidden');
   document.getElementById('navPanel').classList.remove('hidden');
   if (isMobile()) setSheet(false);
+  document.body.classList.add('navigating');
+  map.invalidateSize();
   requestWakeLock();
   if (navigator.geolocation && nav.watchId === null) {
     nav.watchId = navigator.geolocation.watchPosition(onNavPos,
@@ -2578,6 +2727,12 @@ function startNav(resume) {
 }
 
 function stopNav() {
+  if (document.body.classList.contains('navigating')) {
+    document.body.classList.remove('navigating');
+    document.documentElement.style.removeProperty('--nav-h');
+    map.invalidateSize();
+    updateSheetPeek();
+  }
   if (!nav.active && nav.watchId === null) return;
   nav.active = false;
   if (nav.watchId !== null) navigator.geolocation.clearWatch(nav.watchId);
@@ -2633,9 +2788,9 @@ async function updateLeg(fit) {
       : `${instruction(steps[0])}, Stopp nach ${fmtDist(r.distance)}`;
     subEl.textContent = `Noch ${fmtDist(r.distance)}, etwa ${formatDuration(r.duration / 60)}${nav.pos ? '' : ' (ab vorigem Stopp)'}`;
     if (nav.legLine) map.removeLayer(nav.legLine);
-    nav.legLine = L.polyline(r.geometry.coordinates.map(([lon, lat]) => [lat, lon]),
-      { color: '#ea580c', weight: 7, opacity: 0.9 }).addTo(map);
-    if (fit) map.fitBounds(nav.legLine.getBounds(), { padding: [60, 60], maxZoom: 17 });
+    const pts = r.geometry.coordinates.map(([lon, lat]) => [lat, lon]), st = navStyles();
+    nav.legLine = L.featureGroup(st.map(o => L.polyline(pts, { ...o, lineCap: 'round', lineJoin: 'round' }))).addTo(map);
+    if (fit) { const pad = mapPad(60); map.fitBounds(nav.legLine.getBounds(), { paddingTopLeft: pad.tl, paddingBottomRight: pad.br, maxZoom: 17 }); }
   } catch (e) {
     if (!nav.active || seq !== nav.legSeq) return;
     stepEl.textContent = 'Weg nicht abrufbar (Routing-Server).';
@@ -2661,6 +2816,12 @@ function onNavPos(p) {
 }
 
 document.getElementById('navBtn').addEventListener('click', () => startNav());
+document.getElementById('navBtnPeek').addEventListener('click', () => startNav());
+// Höhe des Navigationskastens (Handy) merken, damit die Kartenquelle darüber sichtbar bleibt
+new ResizeObserver(() => {
+  if (document.body.classList.contains('navigating'))
+    document.documentElement.style.setProperty('--nav-h', `${document.getElementById('navPanel').offsetHeight}px`);
+}).observe(document.getElementById('navPanel'));
 document.getElementById('navStop').addEventListener('click', stopNav);
 document.getElementById('navPrev').addEventListener('click', () => {
   nav.i--; nav.done.delete(stopKey(currentRoute[nav.i])); showNavStep();
@@ -2673,6 +2834,37 @@ document.getElementById('navNext').addEventListener('click', () => {
 document.getElementById('rateExport').addEventListener('click', exportRatings);
 refreshRateButtons();
 initPlanCard();
+
+// Einklappbare Bereiche: am Handy zu, am Rechner offen; die eigene Wahl bleibt gespeichert.
+(function initFolds() {
+  for (const [id, key] of [['planCard', 'fold_plan'], ['dataCard', 'fold_data']]) {
+    const d = document.getElementById(id);
+    let saved = null;
+    try { saved = localStorage.getItem(key); } catch (e) {}
+    d.open = saved === null ? !isMobile() : saved === '1';
+    d.querySelector('summary').addEventListener('click', () => {
+      setTimeout(() => { try { localStorage.setItem(key, d.open ? '1' : '0'); } catch (e) {} updateSheetPeek(); }, 0);
+    });
+  }
+})();
+// Legende am Handy einklappbar (Standard: zu), am Rechner immer offen.
+(function initLegend() {
+  const lg = document.getElementById('mapLegend'), tg = document.getElementById('legToggle');
+  let saved = null;
+  try { saved = localStorage.getItem('leg_open'); } catch (e) {}
+  const apply = () => {
+    const collapsed = isMobile() && saved !== '1';
+    lg.classList.toggle('collapsed', collapsed);
+    tg.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  };
+  tg.addEventListener('click', () => {
+    saved = lg.classList.contains('collapsed') ? '1' : '0';
+    try { localStorage.setItem('leg_open', saved); } catch (e) {}
+    apply();
+  });
+  mobileQuery.addEventListener('change', apply);
+  apply();
+})();
 
 // ─── UI HELPERS ───────────────────────────────────────────────────────────────
 function setStatus(msg, type = 'info') {
@@ -2829,7 +3021,7 @@ async function goToStreet(e, date) {
   await linesReady;
   const b = streetBounds(e.key);
   if (!b) { setStatus(`Für ${e.name} ist keine Position bekannt.`, 'info'); return; }
-  const sheet = isMobile() ? document.getElementById('sidebar').offsetHeight : 0;
+  const sheet = sheetPx();
   map.closePopup();
   map.fitBounds(b, { maxZoom: 17, paddingTopLeft: [40, 40], paddingBottomRight: [40, 40 + sheet] });
   const where = [e.plz, e.ort].filter(Boolean).join(' ');
